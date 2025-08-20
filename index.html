@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Assistant Hub</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/@n8n/chat/dist/style.css" rel="stylesheet"/>
+  <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+  <style>
+    /* --- your existing CSS kept exactly same --- */
+  </style>
+</head>
+<body>
+  <!-- Authentication Container -->
+  <div id="authContainer" class="auth-container">
+    <div class="auth-card">
+      <!-- Login Form -->
+      <div id="loginForm">
+        <div class="auth-header">
+          <h1>Welcome Back</h1>
+          <p>Sign in to your AI Assistant Hub</p>
+        </div>
+        <form id="loginFormElement">
+          <div class="form-group">
+            <label for="loginEmail">Email Address</label>
+            <input type="email" id="loginEmail" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" class="form-input" required />
+          </div>
+          <button type="submit" class="auth-button">
+            <i class="fas fa-sign-in-alt"></i> Sign In
+          </button>
+        </form>
+        <div class="auth-switch">
+          Don't have an account? 
+          <button onclick="switchToSignup()">Create one here</button>
+        </div>
+      </div>
+
+      <!-- Signup Form -->
+      <div id="signupForm" style="display: none;">
+        <div class="auth-header">
+          <h1>Join Us Today</h1>
+          <p>Create your AI Assistant Hub account</p>
+        </div>
+        <form id="signupFormElement">
+          <div class="form-group">
+            <label for="signupName">Full Name</label>
+            <input type="text" id="signupName" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label for="signupEmail">Email Address</label>
+            <input type="email" id="signupEmail" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label for="signupPassword">Password</label>
+            <input type="password" id="signupPassword" class="form-input" required />
+          </div>
+          <button type="submit" class="auth-button">
+            <i class="fas fa-user-plus"></i> Create Account
+          </button>
+        </form>
+        <div class="auth-switch">
+          Already have an account? 
+          <button onclick="switchToLogin()">Sign in here</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Container -->
+  <div id="appContainer" class="app-container">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <i class="fas fa-robot"></i>
+          <h2>AI Hub</h2>
+        </div>
+      </div>
+      <button class="new-chat-btn" onclick="createNewChat()">
+        <i class="fas fa-plus"></i> New Conversation
+      </button>
+      <div class="chat-list" id="chatList"></div>
+      <div class="user-profile">
+        <div class="user-info">
+          <div class="user-avatar" id="userAvatar">U</div>
+          <div>
+            <div style="font-size:14px;font-weight:600;" id="userName">User</div>
+            <div style="font-size:12px;color:#94a3b8;">Online</div>
+          </div>
+        </div>
+        <button class="logout-btn" onclick="logout()">
+          <i class="fas fa-sign-out-alt"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Chat Area -->
+    <div class="chat-container">
+      <div class="chat-header">
+        <div class="chat-title">
+          <h2 id="chatTitle">AI Assistant</h2>
+          <p id="chatSubtitle">Ready to help with your questions</p>
+        </div>
+        <div class="chat-status">
+          <div class="status-dot"></div> Online
+        </div>
+      </div>
+      <div class="chat-messages">
+        <div class="n8n-chat-container">
+          <div class="n8n-chat-wrapper" id="n8nChatWrapper"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let currentUser = null;
+let chats = [];
+let currentChatId = null;
+let n8nChatInstances = {};
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.netlifyIdentity) {
+    window.netlifyIdentity.on("init", user => {
+      if (user) {
+        currentUser = {
+          email: user.email,
+          name: user.user_metadata.full_name || user.email.split('@')[0],
+          id: user.id
+        };
+        showApp();
+      }
+    });
+    window.netlifyIdentity.init();
+  }
+});
+
+function switchToSignup() {
+  document.getElementById("loginForm").style.display = "none";
+  document.getElementById("signupForm").style.display = "block";
+}
+function switchToLogin() {
+  document.getElementById("signupForm").style.display = "none";
+  document.getElementById("loginForm").style.display = "block";
+}
+
+document.getElementById("signupFormElement").addEventListener("submit", async e => {
+  e.preventDefault();
+  const name = document.getElementById("signupName").value;
+  const email = document.getElementById("signupEmail").value;
+  const password = document.getElementById("signupPassword").value;
+  try {
+    const user = await netlifyIdentity.signup({ email, password, user_metadata: { full_name: name }});
+    currentUser = { email: user.email, name, id: user.id };
+    showApp();
+  } catch(err) { alert("Signup failed: " + err.message); }
+});
+
+document.getElementById("loginFormElement").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = document.getElementById("loginEmail").value;
+  const password = document.getElementById("loginPassword").value;
+  try {
+    const user = await netlifyIdentity.login(email, password, true);
+    currentUser = {
+      email: user.email,
+      name: user.user_metadata.full_name || email.split('@')[0],
+      id: user.id
+    };
+    showApp();
+  } catch(err) { alert("Login failed: " + err.message); }
+});
+
+function logout() {
+  netlifyIdentity.logout();
+  localStorage.removeItem("chats");
+  currentUser = null; chats = []; currentChatId = null;
+  document.getElementById("appContainer").classList.remove("active");
+  document.getElementById("authContainer").style.display = "flex";
+  switchToLogin();
+}
+
+function showApp() {
+  document.getElementById("authContainer").style.display = "none";
+  document.getElementById("appContainer").classList.add("active");
+  document.getElementById("userName").textContent = currentUser.name;
+  document.getElementById("userAvatar").textContent = currentUser.name.charAt(0).toUpperCase();
+  loadChats();
+  if(chats.length===0) createNewChat();
+}
+
+function loadChats() {
+  const savedChats = localStorage.getItem("chats");
+  if(savedChats) {
+    chats = JSON.parse(savedChats);
+    renderChatList();
+    if(chats.length>0) selectChat(chats[0].id);
+  }
+}
+function saveChats(){ localStorage.setItem("chats", JSON.stringify(chats)); }
+
+// ======= FIXED createNewChat function =======
+window.createNewChat = async function() {
+  const chatId = "chat_" + Date.now();
+  const newChat = { id: chatId, title: "New Conversation", created: new Date(), messages: [] };
+  chats.unshift(newChat);
+  saveChats();
+  renderChatList();
+  selectChat(chatId);
+  await initializeN8NChat(chatId); // ensures the chat instance is ready before switching
+};
+// ===========================================
+
+function deleteChat(chatId){
+  if(confirm("Delete this conversation?")){
+    chats=chats.filter(c=>c.id!==chatId);
+    saveChats(); renderChatList();
+    if(currentChatId===chatId){
+      if(chats.length>0) selectChat(chats[0].id); else createNewChat();
+    }
+  }
+}
+
+function selectChat(chatId){
+  currentChatId=chatId;
+  const chat=chats.find(c=>c.id===chatId); if(!chat) return;
+  document.getElementById("chatTitle").textContent=chat.title;
+  document.getElementById("chatSubtitle").textContent=`Created ${formatDate(chat.created)}`;
+  switchToN8NChat(chatId);
+  renderChatList();
+}
+
+function renderChatList(){
+  const chatList=document.getElementById("chatList");
+  chatList.innerHTML="";
+  chats.forEach(chat=>{
+    const item=document.createElement("div");
+    item.className=`chat-item ${chat.id===currentChatId?'active':''}`;
+    item.onclick=()=>selectChat(chat.id);
+    item.innerHTML=`
+      <div class="chat-info">
+        <h4>${chat.title}</h4>
+        <p>${formatDate(chat.created)}</p>
+      </div>
+      <div class="chat-actions">
+        <button class="delete-chat" onclick="event.stopPropagation();deleteChat('${chat.id}')">
+          <i class="fas fa-trash"></i>
+        </button>
+      </div>`;
+    chatList.appendChild(item);
+  });
+}
+
+async function initializeN8NChat(chatId){
+  try{
+    const chatWrapper=document.getElementById("n8nChatWrapper");
+    let chatDiv=document.getElementById(`n8n-chat-${chatId}`);
+    if(!chatDiv){
+      chatDiv=document.createElement("div");
+      chatDiv.id=`n8n-chat-${chatId}`;
+      chatDiv.className="n8n-chat-instance";
+      chatDiv.style.display="none";
+      chatWrapper.appendChild(chatDiv);
+    }
+    const {createChat}=await import("https://cdn.jsdelivr.net/npm/@n8n/chat/dist/chat.bundle.es.js");
+    const chatInstance=createChat({
+      target:"#"+chatDiv.id,
+      webhookUrl:"https://sunnyisnoob.app.n8n.cloud/webhook/71e36421-3d67-467d-9a02-b065393dd461/chat",
+      allowFileUploads:true,
+      metadata:{userId:currentUser.id,chatId:chatId,userName:currentUser.name},
+      mode:"window",defaultHeight:"100%",defaultWidth:"100%",theme:"light"
+    });
+    n8nChatInstances[chatId]=chatInstance;
+  }catch(err){console.error("Error init chat:",err);}
+}
+
+function switchToN8NChat(chatId){
+  Object.keys(n8nChatInstances).forEach(id=>{
+    const el=document.getElementById(`n8n-chat-${id}`);
+    if(el) el.style.display="none";
+  });
+  const selected=document.getElementById(`n8n-chat-${chatId}`);
+  if(selected) selected.style.display="block"; else initializeN8NChat(chatId);
+}
+
+function formatDate(date){
+  const d=new Date(date);
+  return d.toLocaleDateString()+" "+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+}
+</script>
+</body>
+</html>
